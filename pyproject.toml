@@ -14,6 +14,8 @@ dependencies = [
     "uvicorn>=0.38.0",
     "pydantic>=2.12.5",
     "fastapi-pagination>=0.15.0",
+    "fastapi-cors>=0.0.6",
+    "httpx>=0.28.1",
 ]
 
 [build-system]

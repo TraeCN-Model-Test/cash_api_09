@@ -12,13 +12,14 @@ class DataService:
     """数据服务类，处理备份和恢复操作"""
     
     @staticmethod
-    def create_backup(output_path: Optional[str] = None, overwrite: bool = False) -> str:
+    def create_backup(output_path: Optional[str] = None, overwrite: bool = False, db_path: Optional[str] = None) -> str:
         """
         创建数据库备份
         
         Args:
             output_path: 备份文件路径，如果为None则使用默认路径
             overwrite: 是否覆盖已有文件
+            db_path: 数据库文件路径，如果为None则使用默认路径
             
         Returns:
             备份文件的绝对路径
@@ -28,9 +29,13 @@ class DataService:
             IOError: 当备份过程中出现IO错误时
             ValueError: 当路径无效时
         """
+        # 确定数据库文件路径
+        if db_path is None:
+            db_path = DB_PATH
+        
         # 确保原数据库文件存在
-        if not os.path.exists(DB_PATH):
-            raise IOError(f"原数据库文件不存在: {DB_PATH}")
+        if not os.path.exists(db_path):
+            raise IOError(f"原数据库文件不存在: {db_path}")
         
         # 确定备份文件路径
         if not output_path:
@@ -59,7 +64,7 @@ class DataService:
         
         try:
             # 执行备份
-            shutil.copy2(DB_PATH, output_path)
+            shutil.copy2(db_path, output_path)
             
             # 验证备份文件是否为有效的SQLite数据库
             if not DataService._is_valid_sqlite_db(output_path):
@@ -73,7 +78,7 @@ class DataService:
             raise IOError(f"备份失败: {str(e)}")
     
     @staticmethod
-    def restore_backup(input_path: str, backup_current: bool = True, confirm: bool = True) -> dict:
+    def restore_backup(input_path: str, backup_current: bool = True, confirm: bool = True, db_path: Optional[str] = None) -> dict:
         """
         从备份文件恢复数据库
         
@@ -81,6 +86,7 @@ class DataService:
             input_path: 备份文件路径
             backup_current: 是否先备份当前数据库
             confirm: 是否需要确认
+            db_path: 数据库文件路径，如果为None则使用默认路径
             
         Returns:
             恢复结果信息
@@ -90,6 +96,10 @@ class DataService:
             ValueError: 当备份文件无效时
             IOError: 当恢复过程中出现错误时
         """
+        # 确定数据库文件路径
+        if db_path is None:
+            db_path = DB_PATH
+        
         # 展开用户路径
         input_path = os.path.expanduser(input_path)
         
