@@ -22,6 +22,11 @@ class ReportService:
         Returns:
             开始时间、结束时间、时间维度描述
         """
+        # 验证时间维度
+        valid_time_dimensions = ["daily", "weekly", "monthly", "quarterly", "custom"]
+        if time_dimension not in valid_time_dimensions:
+            raise ValueError(f"无效的时间维度: {time_dimension}，有效维度为: {', '.join(valid_time_dimensions)}")
+
         now = datetime.now()
         start_date: datetime
         end_date: datetime
@@ -49,10 +54,16 @@ class ReportService:
                     end_date = datetime(month_date.year, 12, 31, 23, 59, 59, 999999)
                 else:
                     end_date = datetime(month_date.year, month_date.month + 1, 1) - timedelta(microseconds=1)
+                if start_date > end_date:
+                    raise ValueError("结束日期必须晚于开始日期")
                 desc = f"{month_date.strftime('%Y-%m')}"
                 return start_date, end_date, desc
             except ValueError:
                 raise ValueError("日期格式应为YYYY-MM-DD")
+        # 自定义维度必须同时提供start和end
+        elif time_dimension == "custom":
+            if not start or not end:
+                raise ValueError("自定义区间必须同时提供开始和结束日期")
 
         if time_dimension == "daily":
             # 当日
@@ -75,10 +86,7 @@ class ReportService:
             end_day = 31 if end_month in [1, 3, 5, 7, 8, 10, 12] else 30 if end_month != 2 else 28
             end_date = datetime(now.year, end_month, end_day, 23, 59, 59, 999999)
             desc = f"Q{quarter} {now.year}"
-        elif time_dimension == "custom":
-            # 自定义区间必须提供开始和结束日期
-            raise ValueError("自定义区间必须同时提供开始和结束日期")
-        else:  # monthly
+        else:
             # 月度
             if not start:
                 month = now.strftime("%Y-%m")
@@ -93,6 +101,8 @@ class ReportService:
                 end_date = datetime(start_date.year, 12, 31, 23, 59, 59, 999999)
             else:
                 end_date = datetime(start_date.year, start_date.month + 1, 1) - timedelta(microseconds=1)
+            if start_date > end_date:
+                raise ValueError("结束日期必须晚于开始日期")
             desc = month
     
         return start_date, end_date, desc

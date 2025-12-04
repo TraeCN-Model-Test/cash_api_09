@@ -268,3 +268,111 @@ class TestTransactionAPI:
         assert data["page"] == 2
         assert len(data["items"]) == 1
         assert data["items"][0]["amount"] == 100.0
+
+
+class TestReportAPI:
+    """报表API测试"""
+    
+    def test_generate_monthly_report(self, test_app):
+        """测试生成月度报表"""
+        response = test_app.get("/api/reports/monthly/?month=2023-12")
+        assert response.status_code == 200
+        data = response.json()
+        assert data["month"] == "2023-12"
+        assert "total_income" in data
+        assert "total_expense" in data
+        assert "balance" in data
+        assert data["total_income"] == 100.0
+        assert data["total_expense"] == 250.0
+        assert data["balance"] == -150.0
+        assert "category_stats" in data
+        assert len(data["category_stats"]) > 0
+    
+    def test_generate_report_with_dimension(self, test_app):
+        """测试按时间维度生成报表"""
+        # 测试月度报表
+        response = test_app.get("/api/reports/generate/?start=2023-12-01&end=2023-12-31&time_dimension=monthly")
+        assert response.status_code == 200
+        data = response.json()
+        assert data["total_income"] == 100.0
+        assert data["total_expense"] == 250.0
+        
+        # 测试分类筛选
+        response = test_app.get("/api/reports/generate/?start=2023-12-01&end=2023-12-31&category=餐饮")
+        assert response.status_code == 200
+        data = response.json()
+        assert data["total_income"] == 0.0
+        assert data["total_expense"] == 50.0
+    
+    def test_generate_report_invalid_dates(self, test_app):
+        """测试无效的日期参数"""
+        # 开始日期大于结束日期
+        response = test_app.get("/api/reports/generate/?start=2023-12-31&end=2023-12-01")
+        print("Response status code:", response.status_code)
+        print("Response content:", response.content)
+        assert response.status_code == 400
+        
+        # 无效的日期格式
+        response = test_app.get("/api/reports/generate/?start=2023/12/01&end=2023/12/31")
+        print("Response status code:", response.status_code)
+        print("Response content:", response.content)
+        assert response.status_code == 400
+    
+    def test_generate_report_invalid_dimension(self, test_app):
+        """测试无效的时间维度"""
+        response = test_app.get("/api/reports/generate/?start=2023-12-01&end=2023-12-31&time_dimension=invalid")
+        assert response.status_code == 400
+
+
+class TestDataAPI:
+    """数据备份与恢复API测试"""
+    
+    def test_backup_data(self, test_app, test_db_file):
+        """测试数据备份"""
+        response = test_app.post(f"/api/data/backup/?db_path={test_db_file}")
+        assert response.status_code == 200
+        data = response.json()
+        assert "success" in data
+        assert data["success"] is True
+        assert "backup_path" in data
+        assert os.path.exists(data["backup_path"])
+        
+        # 测试指定路径备份
+        test_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "test_temp")
+        custom_path = os.path.join(test_dir, "custom_backup.db")
+        response = test_app.post(f"/api/data/backup/?output={custom_path}&db_path={test_db_file}")
+        assert response.status_code == 200
+        data = response.json()
+        assert data["success"] is True
+        assert data["backup_path"] == custom_path
+        assert os.path.exists(custom_path)
+        
+        # 测试强制覆盖
+        response = test_app.post(f"/api/data/backup/?output={custom_path}&overwrite=True&db_path={test_db_file}")
+        assert response.status_code == 200
+        data = response.json()
+        assert data["success"] is True
+    
+    def test_restore_data(self, test_app, test_db_file):
+        """测试数据恢复"""
+        # 首先创建备份
+        response = test_app.post(f"/api/data/backup/?db_path={test_db_file}")
+        assert response.status_code == 200
+        backup_file = response.json()["backup_path"]
+        
+        # 测试恢复
+        response = test_app.post(f"/api/data/restore/?input={backup_file}&db_path={test_db_file}")
+        assert response.status_code == 200
+        data = response.json()
+        assert data["success"] is True
+        
+        # 测试恢复不存在的文件
+        response = test_app.post("/api/data/restore/?input=non_existent.db&db_path={test_db_file}")
+        assert response.status_code == 404
+        
+        # 测试自动备份当前数据
+        response = test_app.post(f"/api/data/restore/?input={backup_file}&backup_current=True&db_path={test_db_file}")
+        assert response.status_code == 200
+        data = response.json()
+        assert data["success"] is True
+        assert "current_backup_path" in data
